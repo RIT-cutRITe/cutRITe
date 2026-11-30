@@ -98,7 +98,8 @@ async def get_all_params(request: Request,
     """
 
     # Some verification that name isn't malicious
-    if name not in request.app.state.itemsDict:
+    # Fill the cache if this is the first request since startup (e.g. a direct /editing/<name> load).
+    if name not in await get_all(request):
         raise HTTPException(status_code=400, detail=f"Generator {name} does not exist")
 
     response = requests.get(URL + "/" + name, timeout=10)
@@ -136,7 +137,8 @@ async def get_description(request: Request,
     Raises:
         HTTPException: 400 if ``name`` was not returned by ``/getAll``.
     """
-    if name not in request.app.state.itemsDict:
+    # Fill the cache if this is the first request since startup (e.g. a direct /editing/<name> load).
+    if name not in await get_all(request):
         raise HTTPException(status_code=400, detail=f"Generator {name} does not exist")
 
     response = requests.get(URL + "/" + name, timeout=10)

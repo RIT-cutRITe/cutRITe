@@ -40,6 +40,15 @@ const exportFormats = computed(
   () => Object.values(sections.value).flat().find((p) => p.name === 'format')?.options ?? [],
 )
 
+// Sections minus "format"; drops a section left empty (e.g. Default Settings when not advanced).
+const visibleSections = computed(() =>
+  Object.fromEntries(
+    Object.entries(sections.value)
+      .map(([name, params]) => [name, params.filter((p) => p.name !== 'format')] as const)
+      .filter(([, params]) => params.length),
+  ),
+)
+
 async function exportFile(format: string) {
   const response = await fetch(`${API_URL}/export?name=${props.name}&format=${format}`, {
     method: 'POST',
@@ -114,9 +123,9 @@ watch(() => props.advanced, loadParams)
       </v-list>
     </v-menu>
     <v-expansion-panels multiple>
-      <v-expansion-panel v-for="(params, sectionName) in sections" :key="sectionName" :title="sectionName">
+      <v-expansion-panel v-for="(params, sectionName) in visibleSections" :key="sectionName" :title="sectionName">
         <v-expansion-panel-text>
-          <template v-for="p in params.filter((p) => p.name !== 'format')" :key="p.name">
+          <template v-for="p in params" :key="p.name">
             <v-select @change="generate"
               v-if="p.type === 'select'"
               v-model="values[p.name]"

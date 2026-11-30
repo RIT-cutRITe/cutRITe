@@ -49,6 +49,18 @@ describe('Parameters', () => {
     expect(titles).toEqual(Object.keys(sections))
   })
 
+  it('hides a section that only holds the format setting', async () => {
+    const format = Object.values(sections).flat().find((p) => p.name === 'format')!
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { 'Default Settings': [format], Other: [allParams[0]] } }),
+      text: async () => '<svg/>',
+    } as Response)
+    const wrapper = mount(Parameters, { props: { name: 'ABox' } })
+    await flushPromises()
+    expect(wrapper.findAll('.v-expansion-panel-title').map((t) => t.text())).toEqual(['Other'])
+  })
+
   it('creates the right kind of input for every parameter type', async () => {
     const wrapper = await mountOpen()
     const count = (type: string) => allParams.filter((p) => p.type === type).length
