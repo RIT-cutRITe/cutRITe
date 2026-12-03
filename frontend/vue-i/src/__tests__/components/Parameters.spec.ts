@@ -49,6 +49,18 @@ describe('Parameters', () => {
     expect(titles).toEqual(Object.keys(sections))
   })
 
+  it('hides a section that only holds the format setting', async () => {
+    const format = Object.values(sections).flat().find((p) => p.name === 'format')!
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { 'Default Settings': [format], Other: [allParams[0]] } }),
+      text: async () => '<svg/>',
+    } as Response)
+    const wrapper = mount(Parameters, { props: { name: 'ABox' } })
+    await flushPromises()
+    expect(wrapper.findAll('.v-expansion-panel-title').map((t) => t.text())).toEqual(['Other'])
+  })
+
   it('creates the right kind of input for every parameter type', async () => {
     const wrapper = await mountOpen()
     const count = (type: string) => allParams.filter((p) => p.type === type).length
@@ -115,7 +127,7 @@ describe('Parameters', () => {
 
   it('lists the formats from the format setting in the export menu', async () => {
     const wrapper = await mountOpen()
-    await wrapper.find('.v-btn').trigger('click')
+    await wrapper.find('[data-testid=export-button]').trigger('click')
     await flushPromises()
     const items = [...document.body.querySelectorAll('.v-list-item')].map((i) => i.textContent)
     expect(items).toEqual(formats)
@@ -134,7 +146,7 @@ describe('Parameters', () => {
       downloadName = this.download
     })
 
-    await wrapper.find('.v-btn').trigger('click')
+    await wrapper.find('[data-testid=export-button]').trigger('click')
     await flushPromises()
     const dxf = [...document.body.querySelectorAll<HTMLElement>('.v-list-item')].find(
       (i) => i.textContent === 'dxf',

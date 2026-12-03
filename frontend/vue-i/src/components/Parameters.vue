@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 //Will later be replaced with a get... getAllParams?name=<name>
 //<name> will likely be a prop? passed from homepage through
 import type { Param } from '@/types/Params'
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   name: string
-}>()
+  advanced?: boolean
+}>(), { advanced: false })
+// The parent owns the state (EditingPage keeps it in the URL); the button just asks for a change.
+const emit = defineEmits<{ 'update:advanced': [value: boolean] }>()
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
@@ -37,6 +40,15 @@ const exportFormats = computed(
   () => Object.values(sections.value).flat().find((p) => p.name === 'format')?.options ?? [],
 )
 
+// Sections minus "format"; drops a section left empty (e.g. Default Settings when not advanced).
+const visibleSections = computed(() =>
+  Object.fromEntries(
+    Object.entries(sections.value)
+      .map(([name, params]) => [name, params.filter((p) => p.name !== 'format')] as const)
+      .filter(([, params]) => params.length),
+  ),
+)
+
 async function exportFile(format: string) {
   const response = await fetch(`${API_URL}/export?name=${props.name}&format=${format}`, {
     method: 'POST',
@@ -55,9 +67,9 @@ async function exportFile(format: string) {
   URL.revokeObjectURL(url)
 }
 
-onMounted(async () => {
+async function loadParams() {
   try {
-    const res = await fetch(`${API_URL}/getAllParams?name=${props.name}`)
+    const res = await fetch(`${API_URL}/getAllParams?name=${props.name}&advanced=${props.advanced}`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const response = await res.json()
     sections.value = response.data
@@ -70,15 +82,34 @@ onMounted(async () => {
     }
   }
   generate() // get the default svg for this box
-})
+}
+
+onMounted(loadParams)
+watch(() => props.advanced, loadParams)
 </script>
 
 <template>
   <v-container>
-    <h1>Parameters:</h1>
+    <div class="d-flex align-center justify-space-between">
+      <h1>Parameters:</h1>
+    </div>
+    <div class="d-flex align-center justify-space-between mb-2">
+      <v-btn
+          data-testid="advanced-toggle"
+          size="small"
+          rounded="pill"
+          :variant="advanced ? 'flat' : 'outlined'"
+          :color="advanced ? 'primary' : undefined"
+          :prepend-icon="'mdi-tune-variant'"
+          :aria-pressed="advanced"
+          @click="emit('update:advanced', !props.advanced)"
+      >
+        Advanced
+      </v-btn>
+    </div>
     <v-menu v-if="exportFormats.length">
       <template #activator="{ props: menuProps }">
-        <v-btn v-bind="menuProps" color="primary" prepend-icon="mdi-download" class="mb-2">
+        <v-btn v-bind="menuProps" data-testid="export-button" color="primary" prepend-icon="mdi-download" class="mb-2">
           Export
         </v-btn>
       </template>
@@ -92,9 +123,9 @@ onMounted(async () => {
       </v-list>
     </v-menu>
     <v-expansion-panels multiple>
-      <v-expansion-panel v-for="(params, sectionName) in sections" :key="sectionName" :title="sectionName">
+      <v-expansion-panel v-for="(params, sectionName) in visibleSections" :key="sectionName" :title="sectionName">
         <v-expansion-panel-text>
-          <template v-for="p in params.filter((p) => p.name !== 'format')" :key="p.name">
+          <template v-for="p in params" :key="p.name">
             <v-select @change="generate"
               v-if="p.type === 'select'"
               v-model="values[p.name]"

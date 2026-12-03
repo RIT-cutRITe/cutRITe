@@ -1,0 +1,4 @@
+# Advanced parameters. .gitignore-like syntax, paths are <generator>/<section>/<param>. See src/globber.py.
+*/Default Settings
+# Always sent: the frontend Export menu reads its options from "format".
+!*/Default Settings/format

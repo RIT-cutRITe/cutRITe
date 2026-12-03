@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.globber import glob_params, load_patterns
 from src.scraper import menu_search, retrieve_description, retrieve_parameters
 from src.types import Description, Generator, ParametersResponse
 
@@ -26,7 +27,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Initialize the generator cache on app startup."""
     app.state.itemsDict = {}
     yield
-
 
 app = FastAPI(
     title="cutRITe Boxes API",
@@ -48,12 +48,10 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-
 @app.get("/")
 async def root() -> dict:
     """Return a hello-world message; useful as a liveness check."""
     return {"message": "Hello, World!"}
-
 
 @app.get(
     "/getAll",
@@ -79,22 +77,29 @@ async def get_all(request: Request) -> dict:
     response_model=ParametersResponse,
     tags=["Generators"],
     summary="Get generator parameters",
-    description="Retrieves available parameters for a specified Boxes.py generator.",
-)
-async def get_all_params(
-    request: Request,
+    description="Retrieves available parameters for a specified Boxes.py generator.")
+async def get_all_params(request: Request,
     name: Annotated[
         str,
-        Query(..., description="The generator identifier returned by /getAll", examples=["ABox"]),
-    ],
-) -> dict:
+        Query(
+            ...,
+            description="The generator identifier returned by /getAll",
+            examples=["ABox"]
+    )],
+    advanced: Annotated[bool, Query(
+        description="Flag for if we are including advanced parameters in response, defaults to 'False'",
+    )] = False #defaults to false when no parameter provided
+    ) -> dict:
     """Scrape one generator's page and return its parameters grouped by section.
-
+    Also includes the adavanced parameter to signal if we should include advanced parameters
+    URL/getAllParams?name=<name>&advanced=<bool> where advanced defaults to False.
     Raises:
         HTTPException: 400 if ``name`` was not returned by ``/getAll``.
     """
+
     # Some verification that name isn't malicious
-    if name not in request.app.state.itemsDict:
+    # Fill the cache if this is the first request since startup (e.g. a direct /editing/<name> load).
+    if name not in await get_all(request):
         raise HTTPException(status_code=400, detail=f"Generator {name} does not exist")
 
     response = requests.get(URL + "/" + name, timeout=10)
@@ -104,11 +109,15 @@ async def get_all_params(
 
     data = retrieve_parameters(soup)
 
-    return {
+    result = {
         "status": "success",
         "count": sum(len(parameters) for parameters in data.values()),
         "data": data,
     }
+    if advanced:
+        return result
+    # Extra CPU time on every request but means we don't have a stale cache type issue. Maybe worth?
+    return glob_params(result, name, load_patterns())
 
 
 @app.get(
@@ -128,7 +137,8 @@ async def get_description(request: Request,
     Raises:
         HTTPException: 400 if ``name`` was not returned by ``/getAll``.
     """
-    if name not in request.app.state.itemsDict:
+    # Fill the cache if this is the first request since startup (e.g. a direct /editing/<name> load).
+    if name not in await get_all(request):
         raise HTTPException(status_code=400, detail=f"Generator {name} does not exist")
 
     response = requests.get(URL + "/" + name, timeout=10)
